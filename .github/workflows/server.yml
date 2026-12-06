@@ -1,0 +1,62 @@
+name: Сервер группы
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - server/**
+      - .github/workflows/server.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Проверка
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./...
+
+      - name: Сборка
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/navigator-server-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../dist/navigator-server-linux-arm64 .
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/navigator-server-windows-amd64.exe .
+          cp install.sh ../dist/
+          ls -la ../dist
+
+      - name: Релиз
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: server-latest
+          name: Сервер группы (последняя версия)
+          make_latest: false
+          overwrite_files: true
+          body: |
+            Сервер, через который участники группы видят друг друга, плюс веб-карта группы для компьютера.
+
+            **Установка на VPS (Ubuntu/Debian), одной командой:**
+            ```
+            curl -fsSL https://github.com/kuxnik/Navigator/releases/download/server-latest/install.sh | sudo bash
+            ```
+            Адрес будет вида `https://1-2-3-4.sslip.io` — его нужно ввести в приложении (Меню → Группа).
+            Со своим доменом: `... | sudo bash -s -- nav.example.ru`.
+
+            Коммит ${{ github.sha }}.
+          files: |
+            dist/navigator-server-linux-amd64
+            dist/navigator-server-linux-arm64
+            dist/navigator-server-windows-amd64.exe
+            dist/install.sh
