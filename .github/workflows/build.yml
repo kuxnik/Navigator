@@ -49,10 +49,25 @@ jobs:
       - name: Тесты
         run: flutter test
 
+      - name: Кэш Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', 'android/settings.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Сборка APK
         env:
           NAV_KEYSTORE_PASSWORD: ${{ secrets.NAV_KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --build-number=${{ github.run_number }}
+        run: |
+          # Maven Central иногда отвечает 429 — повторяем с паузой
+          for i in 1 2 3; do
+            flutter build apk --release --build-number=${{ github.run_number }} && exit 0
+            echo "Попытка $i не удалась, жду минуту"; sleep 60
+          done
+          exit 1
 
       - name: Переименовать APK
         run: |

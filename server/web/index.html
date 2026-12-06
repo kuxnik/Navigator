@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Навигатор — группа на карте</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'">
+<style>
+  :root { --bg:#12161A; --card:#1A1F24; --border:#2B3238; --text:#F1F3F5; --text2:#A9B1BA; --accent:#FFB020; --blue:#4DA3FF; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #side { width: 320px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--bg); }
+  #map { flex: 1; min-width: 0; background: #1B2226; }
+  header { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+  h1 { margin: 0 0 2px; font-size: 18px; }
+  .sub { color: var(--text2); font-size: 13px; }
+  form { display: flex; gap: 8px; margin-top: 10px; }
+  input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: #0E1114; color: var(--text); font: 600 16px system-ui; letter-spacing: 2px; text-transform: uppercase; }
+  button { height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: #232A30; color: var(--text); font: 600 14px system-ui; cursor: pointer; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #08131F; }
+  #members { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .m { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); cursor: pointer; text-align: left; height: auto; width: 100%; font-weight: 400; }
+  .m:hover { border-color: var(--blue); }
+  .dot { width: 12px; height: 12px; border-radius: 6px; flex: none; }
+  .nick { font-weight: 600; }
+  .meta { color: var(--text2); font-size: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .stale { opacity: .55; }
+  #status { padding: 8px 16px; font-size: 12px; color: var(--text2); border-top: 1px solid var(--border); }
+  #status.err { color: #FF8A7F; }
+  .tools { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
+  .tools button { flex: 1; }
+  .lbl { background: rgba(14,17,20,.88); color: var(--text); padding: 2px 6px; border-radius: 6px; font: 600 12px system-ui; white-space: nowrap; border: none; box-shadow: none; }
+  .lbl::before { display: none; }
+  .empty { color: var(--text2); padding: 16px; text-align: center; }
+  @media (max-width: 720px) {
+    #app { flex-direction: column-reverse; }
+    #side { width: 100%; height: 42%; border-right: none; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header>
+      <h1>Группа на карте</h1>
+      <div class="sub" id="gname">Введите код группы из приложения «Навигатор»</div>
+      <form id="f">
+        <label for="code" class="sub" style="position:absolute;left:-9999px">Код группы</label>
+        <input id="code" maxlength="8" placeholder="КОД" autocomplete="off">
+        <button class="primary" type="submit">Открыть</button>
+      </form>
+    </header>
+    <div id="members"><div class="empty">Здесь появятся участники.</div></div>
+    <div class="tools">
+      <button id="fit" type="button">Показать всех</button>
+      <button id="layer" type="button">Спутник</button>
+    </div>
+    <div id="status">—</div>
+  </aside>
+  <main id="map" aria-label="Карта участников"></main>
+</div>
+
+<script>
+function loadLeaflet(cb) {
+  const srcs = ['https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
+  (function next(i) {
+    if (i >= srcs.length) { document.getElementById('status').textContent = 'Не удалось загрузить карту (Leaflet)'; return; }
+    const s = document.createElement('script'); s.src = srcs[i];
+    s.onload = cb; s.onerror = () => next(i + 1);
+    document.head.appendChild(s);
+  })(0);
+}
+
+loadLeaflet(function () {
+  const map = L.map('map', { zoomControl: true }).setView([55.75, 37.62], 9);
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics'
+  });
+  let satOn = false;
+  document.getElementById('layer').onclick = () => {
+    satOn = !satOn;
+    if (satOn) { map.removeLayer(osm); sat.addTo(map); } else { map.removeLayer(sat); osm.addTo(map); }
+    document.getElementById('layer').textContent = satOn ? 'Карта' : 'Спутник';
+  };
+
+  const markers = {}, trails = {};
+  let saved = ''; try { saved = localStorage.getItem('nav_code') || ''; } catch (e) {}
+  let code = (new URLSearchParams(location.search).get('g') || saved).toUpperCase();
+  let firstFit = true, timer = null;
+  const $code = document.getElementById('code');
+  $code.value = code;
+
+  function arrowIcon(color, heading, stale) {
+    const rot = heading >= 0 ? heading : 0;
+    const shape = heading >= 0
+      ? `<path d="M16 3 L27 28 L16 22 L5 28 Z" fill="${color}" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>`
+      : `<circle cx="16" cy="16" r="9" fill="${color}" stroke="#fff" stroke-width="3"/>`;
+    return L.divIcon({
+      className: '', iconSize: [32, 32], iconAnchor: [16, 16],
+      html: `<svg width="32" height="32" viewBox="0 0 32 32" style="transform:rotate(${rot}deg);opacity:${stale ? .5 : 1}" aria-hidden="true">${shape}</svg>`
+    });
+  }
+  const ago = s => s < 0 ? 'не делится позицией' : s < 60 ? `${s} с назад` : s < 3600 ? `${Math.round(s / 60)} мин назад` : `${Math.round(s / 3600)} ч назад`;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function setStatus(t, err) { const s = document.getElementById('status'); s.textContent = t; s.className = err ? 'err' : ''; }
+
+  function render(g) {
+    document.getElementById('gname').textContent = `${g.name} · код ${g.code} · участников: ${g.members.length}`;
+    const list = document.getElementById('members'); list.innerHTML = '';
+    const seen = {};
+    g.members.sort((a, b) => (a.pos ? 0 : 1) - (b.pos ? 0 : 1) || a.nick.localeCompare(b.nick, 'ru'));
+    if (!g.members.length) list.innerHTML = '<div class="empty">В группе пока никого.</div>';
+    for (const m of g.members) {
+      const stale = !m.pos || m.ago_sec > 120;
+      const b = document.createElement('button');
+      b.className = 'm' + (stale ? ' stale' : '');
+      b.innerHTML = `<span class="dot" style="background:${m.color}"></span>
+        <span class="grow"><div class="nick">${esc(m.nick)}</div>
+        <div class="meta">${m.pos ? Math.round(m.pos.speed * 3.6) + ' км/ч · ' : ''}${ago(m.ago_sec)}</div></span>`;
+      b.onclick = () => { if (m.pos) map.flyTo([m.pos.lat, m.pos.lon], Math.max(map.getZoom(), 14)); };
+      list.appendChild(b);
+      if (!m.pos) continue;
+      seen[m.id] = true;
+      const ll = [m.pos.lat, m.pos.lon];
+      const icon = arrowIcon(m.color, m.pos.speed > 1 ? m.pos.heading : -1, stale);
+      if (!markers[m.id]) {
+        markers[m.id] = L.marker(ll, { icon, keyboard: false }).addTo(map)
+          .bindTooltip(esc(m.nick), { permanent: true, direction: 'right', offset: [14, 0], className: 'lbl' });
+      } else { markers[m.id].setLatLng(ll).setIcon(icon); markers[m.id].setTooltipContent(esc(m.nick)); }
+      const pts = (m.trail || []).concat([ll]);
+      if (!trails[m.id]) trails[m.id] = L.polyline(pts, { color: m.color, weight: 3, opacity: .75 }).addTo(map);
+      else trails[m.id].setLatLngs(pts).setStyle({ color: m.color });
+    }
+    for (const id of Object.keys(markers)) if (!seen[id]) { map.removeLayer(markers[id]); delete markers[id]; if (trails[id]) { map.removeLayer(trails[id]); delete trails[id]; } }
+    if (firstFit) { fitAll(); firstFit = false; }
+  }
+
+  function fitAll() {
+    const ll = Object.values(markers).map(m => m.getLatLng());
+    if (ll.length === 1) map.setView(ll[0], 14);
+    else if (ll.length > 1) map.fitBounds(L.latLngBounds(ll), { padding: [40, 40], maxZoom: 15 });
+  }
+  document.getElementById('fit').onclick = fitAll;
+
+  async function poll() {
+    if (!code) return;
+    try {
+      const r = await fetch(`api/view/${encodeURIComponent(code)}`, { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      render(j);
+      setStatus('Обновлено ' + new Date().toLocaleTimeString('ru-RU') + ' · раз в 5 секунд');
+    } catch (e) { setStatus('Ошибка: ' + e.message, true); }
+  }
+
+  function start(c) {
+    code = c.trim().toUpperCase();
+    if (!code) return;
+    try { localStorage.setItem('nav_code', code); } catch (e) {}
+    history.replaceState(null, '', '?g=' + code);
+    for (const id of Object.keys(markers)) { map.removeLayer(markers[id]); delete markers[id]; }
+    for (const id of Object.keys(trails)) { map.removeLayer(trails[id]); delete trails[id]; }
+    firstFit = true;
+    clearInterval(timer); poll(); timer = setInterval(poll, 5000);
+  }
+  document.getElementById('f').onsubmit = e => { e.preventDefault(); start($code.value); };
+  if (code) start(code);
+});
+</script>
+</body>
+</html>

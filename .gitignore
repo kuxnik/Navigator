@@ -21,3 +21,4 @@ web/
 *.iml
 .vscode/
 tool/__pycache__/
+!server/web/
