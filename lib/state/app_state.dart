@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../data/gpx.dart';
 import '../data/mbtiles.dart';
+import '../data/group_service.dart';
 import '../data/overpass.dart';
 import '../data/models.dart';
 import '../data/storage.dart';
@@ -26,6 +27,15 @@ class AppState extends ChangeNotifier {
   final Storage storage = Storage();
   final HeadingFilter headingFilter = HeadingFilter();
   final OverpassTracks overpass = OverpassTracks();
+  final GroupService group = GroupService();
+
+  /// Куда сдвинуть карту (например, «показать участника»). Забирает экран карты.
+  LatLng? pendingFocus;
+
+  void requestFocus(LatLng p) {
+    pendingFocus = p;
+    notifyListeners();
+  }
 
   bool ready = false;
   String? locationError;
@@ -67,6 +77,13 @@ class AppState extends ChangeNotifier {
   Waypoint? get target {
     final id = settings.targetId;
     if (id == null) return null;
+    if (id.startsWith('m:')) {
+      // Цель — участник группы: позиция обновляется вместе с группой.
+      final m = group.member(id.substring(2));
+      final p = m?.pos;
+      if (m == null || p == null) return null;
+      return Waypoint(id: id, name: m.nick, lat: p.latitude, lon: p.longitude);
+    }
     for (final p in points) {
       if (p.id == id) return p;
     }
@@ -105,6 +122,7 @@ class AppState extends ChangeNotifier {
     maps = await storage.loadMaps();
     settings = await storage.loadSettings();
     await overpass.load(File('${storage.root.path}/osm_tracks.json'));
+    await group.load(File('${storage.root.path}/group.json'));
     await _recoverRecording();
     headingFilter.start();
     ready = true;
@@ -148,10 +166,12 @@ class AppState extends ChangeNotifier {
           accuracy: LocationAccuracy.bestForNavigation,
           distanceFilter: 0,
           intervalDuration: const Duration(seconds: 1),
-          foregroundNotificationConfig: recording
-              ? const ForegroundNotificationConfig(
-                  notificationTitle: 'Идёт запись трека',
-                  notificationText: 'Навигатор пишет трек в фоне',
+          foregroundNotificationConfig: background
+              ? ForegroundNotificationConfig(
+                  notificationTitle: recording ? 'Идёт запись трека' : 'Вы делитесь позицией с группой',
+                  notificationText: recording
+                      ? (group.sharingActive ? 'Пишется трек, позиция видна группе' : 'Навигатор пишет трек в фоне')
+                      : 'Группа «${group.groupName ?? ''}» видит вас на карте',
                   enableWakeLock: true,
                   setOngoing: true,
                 )
@@ -163,8 +183,8 @@ class AppState extends ChangeNotifier {
           activityType: ActivityType.automotiveNavigation,
           distanceFilter: 0,
           pauseLocationUpdatesAutomatically: false,
-          allowBackgroundLocationUpdates: recording,
-          showBackgroundLocationIndicator: recording,
+          allowBackgroundLocationUpdates: background,
+          showBackgroundLocationIndicator: background,
         );
       } else {
         ls = const LocationSettings(accuracy: LocationAccuracy.best);
@@ -195,6 +215,7 @@ class AppState extends ChangeNotifier {
     if (p.heading >= 0 && speed >= 2) {
       headingFilter.onGps(p.heading, speed, p.headingAccuracy > 0 ? p.headingAccuracy : null);
     }
+    group.onPosition(p.latitude, p.longitude, speed, heading ?? -1, p.accuracy);
     if (recording && p.accuracy < 50) {
       final tp = TrackPoint(p.latitude, p.longitude, ele: p.altitude, time: DateTime.now().toUtc(), speed: speed);
       if (rec.isEmpty || distanceM(rec.last.pos, tp.pos) >= 2 || speed > 0.5) {
@@ -269,6 +290,21 @@ class AppState extends ChangeNotifier {
   }
 
   void setTarget(Waypoint? w) => updateSettings((s) => s.targetId = w?.id);
+
+  void setTargetMember(GroupMember? m) => updateSettings((s) => s.targetId = m == null ? null : 'm:${m.id}');
+
+  /// Нужна ли фоновая геопозиция: запись трека или передача позиции группе.
+  bool get background => recording || group.sharingActive;
+
+  Future<void> setGroupSharing(bool v) async {
+    await group.setSharing(v);
+    await startLocation();
+  }
+
+  Future<void> afterGroupChange() async {
+    await startLocation();
+    notifyListeners();
+  }
 
   String nextPointName() => 'Точка ${points.length + 1}';
 

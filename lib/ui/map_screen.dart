@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart' hide Path;
 import '../data/models.dart';
 import '../nav/geo.dart';
 import '../state/app_state.dart';
+import 'group_screen.dart';
 import 'layers_sheet.dart';
 import 'library_screen.dart';
 import 'map_layers.dart';
@@ -53,6 +54,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     super.initState();
     s.addListener(_onState);
     s.overpass.addListener(_onState);
+    s.group.addListener(_onState);
     _ticker = createTicker(_onFrame)..start();
   }
 
@@ -60,6 +62,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   void dispose() {
     s.removeListener(_onState);
     s.overpass.removeListener(_onState);
+    s.group.removeListener(_onState);
     _followResume?.cancel();
     _ticker.dispose();
     _disp.dispose();
@@ -71,6 +74,12 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   void _onState() {
     if (!mounted) return;
     _maybeLoadGrades();
+    final f = s.pendingFocus;
+    if (f != null && _mapReady) {
+      s.pendingFocus = null;
+      _onUserGesture();
+      _mc.move(f, math.max(_mc.camera.zoom, 15));
+    }
     setState(() {});
   }
 
@@ -312,6 +321,59 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       ],
     ));
 
+    // Участники группы
+    final others = s.group.others.where((m) => m.pos != null).toList();
+    if (others.isNotEmpty) {
+      children.add(PolylineLayer(polylines: [
+        for (final m in others)
+          if (m.trail.length >= 2)
+            Polyline(points: m.trail, strokeWidth: 3, color: Color(m.color).withAlpha(170)),
+      ]));
+      children.add(MarkerLayer(rotate: true, markers: [
+        for (final m in others)
+          Marker(
+            point: m.pos!,
+            width: 150,
+            height: 64,
+            child: GestureDetector(
+              onTap: () => showMemberSheet(context, s, m),
+              child: Opacity(
+                opacity: m.stale ? 0.55 : 1,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: m.speed > 1 && m.heading >= 0
+                        ? Transform.rotate(
+                            angle: deg2rad(m.heading + _rotation),
+                            child: CustomPaint(painter: _ArrowPainter(Color(m.color))),
+                          )
+                        : Container(
+                            margin: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Color(m.color),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3),
+                            ),
+                          ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(6)),
+                    child: Text(
+                      m.stale ? '${m.nick} · ${agoText(m.ageSec)}' : m.nick,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(m.color)),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+      ]));
+    }
+
     // Я
     final acc = s.shownAccuracy;
     final dr = s.deadReckoning;
@@ -384,7 +446,15 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final dist = distanceM(p, t.pos);
     final brg = bearingDeg(p, t.pos);
     return GestureDetector(
-      onTap: () => openPointEditor(context, s, t),
+      onTap: () {
+        final id = t.id;
+        if (id.startsWith('m:')) {
+          final m = s.group.member(id.substring(2));
+          if (m != null) showMemberSheet(context, s, m);
+        } else {
+          openPointEditor(context, s, t);
+        }
+      },
       child: Panel(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
@@ -698,6 +768,17 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
               onTap: () {
                 Navigator.pop(c);
                 Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(state: s)));
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.groups_outlined, color: s.group.inGroup ? C.blue : null),
+              title: const Text('Группа'),
+              subtitle: Text(s.group.inGroup
+                  ? '${s.group.groupName} · ${s.group.members.length} уч.${s.group.sharing ? '' : ' · вы скрыты'}'
+                  : 'видеть друг друга на карте'),
+              onTap: () {
+                Navigator.pop(c);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(state: s)));
               },
             ),
             ListTile(

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:navigator/data/gpx.dart';
+import 'package:navigator/data/group_service.dart';
 import 'package:navigator/nav/geo.dart';
 
 void main() {
@@ -26,5 +27,29 @@ void main() {
     expect(r.tracks.first.name, 'Тест');
     expect(r.tracks.first.points.first.speed, 3.5);
     expect(r.waypoints.single.name, 'Родник');
+  });
+
+  test('адрес сервера группы', () {
+    expect(GroupService.normalizeServer(' 1-2-3-4.sslip.io/ '), 'https://1-2-3-4.sslip.io');
+    expect(GroupService.normalizeServer('http://10.0.0.5:8080'), 'http://10.0.0.5:8080');
+  });
+
+  test('участник группы из ответа сервера', () {
+    final m = GroupMember.fromJson({
+      'id': 'a1',
+      'nick': 'Вася',
+      'color': '#FF8A3D',
+      'sharing': true,
+      'pos': {'lat': 55.1, 'lon': 37.4, 'speed': 3.0, 'heading': 90, 'acc': 5},
+      'trail': [
+        [55.0, 37.3],
+        [55.1, 37.4],
+      ],
+      'ago_sec': 4,
+    }, DateTime.now());
+    expect(m.pos!.latitude, 55.1);
+    expect(m.color, 0xFFFF8A3D);
+    expect(m.trail.length, 2);
+    expect(m.stale, isFalse);
   });
 }
