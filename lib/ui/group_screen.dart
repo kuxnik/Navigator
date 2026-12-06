@@ -99,7 +99,7 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
-    _server = TextEditingController(text: g.server);
+    _server = TextEditingController(text: g.server.isEmpty ? kDefaultGroupServer : g.server);
     _nick = TextEditingController(text: g.nick);
   }
 

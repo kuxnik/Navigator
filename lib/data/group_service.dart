@@ -77,6 +77,9 @@ class GroupException implements Exception {
   String toString() => message;
 }
 
+/// Сервер группы клуба — подставляется по умолчанию, можно поменять в приложении.
+const String kDefaultGroupServer = 'https://185-171-80-179.sslip.io';
+
 /// Группа: участники видят друг друга на карте через свой сервер.
 class GroupService extends ChangeNotifier {
   File? _file;
