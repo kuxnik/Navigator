@@ -52,4 +52,12 @@ void main() {
     expect(m.trail.length, 2);
     expect(m.stale, isFalse);
   });
+
+  test('сообщение чата из ответа сервера', () {
+    final c = ChatMsg.fromJson({'id': 7, 'from': 'a1', 'nick': 'Вася', 'color': '#4DA3FF', 'text': 'Едем\nк броду', 'ts': 1700000000000});
+    expect(c.id, 7);
+    expect(c.text, 'Едем\nк броду');
+    expect(c.color, 0xFF4DA3FF);
+    expect(c.time.millisecondsSinceEpoch, 1700000000000);
+  });
 }

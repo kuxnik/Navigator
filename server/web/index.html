@@ -35,6 +35,11 @@
   .lbl { background: rgba(14,17,20,.88); color: var(--text); padding: 2px 6px; border-radius: 6px; font: 600 12px system-ui; white-space: nowrap; border: none; box-shadow: none; }
   .lbl::before { display: none; }
   .empty { color: var(--text2); padding: 16px; text-align: center; }
+  #chatbox { max-height: 34%; overflow: auto; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+  #chatbox:empty { display: none; }
+  .cm { padding: 4px 0; white-space: pre-wrap; word-wrap: break-word; }
+  .cm b { font-weight: 600; }
+  .cm .tm { color: var(--text2); font-size: 11px; }
   .leaflet-container .leaflet-control-attribution { background: rgba(0,0,0,.25); color: rgba(255,255,255,.6); font-size: 9px; line-height: 1.4; padding: 0 4px; border-radius: 4px 0 0 0; }
   .leaflet-container .leaflet-control-attribution a { color: inherit; text-decoration: none; }
   @media (max-width: 720px) {
@@ -56,6 +61,7 @@
       </form>
     </header>
     <div id="members"><div class="empty">Здесь появятся участники.</div></div>
+    <div id="chatbox" aria-label="Чат группы"></div>
     <div class="tools">
       <button id="fit" type="button">Показать всех</button>
       <button id="layer" type="button">Спутник</button>
@@ -96,7 +102,7 @@ loadLeaflet(function () {
   const markers = {}, trails = {};
   let saved = ''; try { saved = localStorage.getItem('nav_code') || ''; } catch (e) {}
   let code = (new URLSearchParams(location.search).get('g') || saved).toUpperCase();
-  let firstFit = true, timer = null;
+  let firstFit = true, timer = null, chat = [], chatLast = 0;
   const $code = document.getElementById('code');
   $code.value = code;
 
@@ -146,6 +152,16 @@ loadLeaflet(function () {
     if (firstFit) { fitAll(); firstFit = false; }
   }
 
+  function renderChat(j) {
+    const del = new Set(j.chat_del || []);
+    chat = chat.concat(j.chat || []).filter(c => !del.has(c.id)).slice(-60);
+    if (j.chat_last != null) chatLast = Math.max(chatLast, j.chat_last);
+    const box = document.getElementById('chatbox');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.innerHTML = chat.map(c => `<div class="cm"><b style="color:${c.color}">${esc(c.nick)}</b> <span class="tm">${new Date(c.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><br>${esc(c.text)}</div>`).join('');
+    if (atBottom || (j.chat || []).length) box.scrollTop = box.scrollHeight;
+  }
+
   function fitAll() {
     const ll = Object.values(markers).map(m => m.getLatLng());
     if (ll.length === 1) map.setView(ll[0], 14);
@@ -156,10 +172,11 @@ loadLeaflet(function () {
   async function poll() {
     if (!code) return;
     try {
-      const r = await fetch(`api/view/${encodeURIComponent(code)}`, { cache: 'no-store' });
+      const r = await fetch(`api/view/${encodeURIComponent(code)}?chat_after=${chatLast}`, { cache: 'no-store' });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       render(j);
+      renderChat(j);
       setStatus('Обновлено ' + new Date().toLocaleTimeString('ru-RU') + ' · раз в 5 секунд');
     } catch (e) { setStatus('Ошибка: ' + e.message, true); }
   }
@@ -171,7 +188,7 @@ loadLeaflet(function () {
     history.replaceState(null, '', '?g=' + code);
     for (const id of Object.keys(markers)) { map.removeLayer(markers[id]); delete markers[id]; }
     for (const id of Object.keys(trails)) { map.removeLayer(trails[id]); delete trails[id]; }
-    firstFit = true;
+    firstFit = true; chat = []; chatLast = 0;
     clearInterval(timer); poll(); timer = setInterval(poll, 5000);
   }
   document.getElementById('f').onsubmit = e => { e.preventDefault(); start($code.value); };

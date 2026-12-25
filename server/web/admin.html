@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Навигатор — администратор сервера</title>
+<style>
+  :root { --bg:#12161A; --card:#1A1F24; --border:#2B3238; --text:#F1F3F5; --text2:#A9B1BA; --accent:#FFB020; --blue:#4DA3FF; --red:#FF5C4D; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .sub { color: var(--text2); font-size: 13px; }
+  input { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: #0E1114; color: var(--text); font: 15px system-ui; min-width: 0; }
+  button { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: #232A30; color: var(--text); font: 600 13px system-ui; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #08131F; height: 40px; }
+  button.danger { color: var(--red); }
+  button.danger:hover { border-color: var(--red); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--text2); font-weight: 600; font-size: 12px; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: #20262C; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 6px; vertical-align: middle; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(255,176,32,.15); color: var(--accent); font-size: 12px; font-weight: 600; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .msg { padding: 8px 0; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-start; }
+  .msg .t { flex: 1; min-width: 0; white-space: pre-wrap; word-wrap: break-word; }
+  .chat { max-height: 480px; overflow: auto; }
+  #status { margin-top: 10px; font-size: 13px; color: var(--text2); min-height: 18px; }
+  #status.err { color: #FF8A7F; }
+  .hidden { display: none; }
+  a { color: var(--blue); }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Администратор сервера</h1>
+  <div class="sub">Все группы на этом сервере: участники, бан, передача прав, чат, удаление групп.</div>
+
+  <form id="login" class="card row" autocomplete="off">
+    <label for="key" class="sub">Ключ администратора</label>
+    <input id="key" type="password" placeholder="из файла /var/lib/navigator/admin.key" style="flex:1">
+    <button class="primary" type="submit">Войти</button>
+    <button type="button" id="logout" class="hidden">Выйти</button>
+  </form>
+  <div id="status"></div>
+
+  <div id="list" class="card hidden">
+    <div class="row" style="justify-content:space-between">
+      <h2>Группы <span id="cnt" class="sub"></span></h2>
+      <button type="button" id="reload">Обновить</button>
+    </div>
+    <table>
+      <thead><tr><th>Название</th><th>Код</th><th>Участники</th><th>Сейчас в сети</th><th>Админ</th><th>Чат</th><th>Активность</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <div id="group" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 id="gTitle" style="margin:0"></h2>
+          <div class="sub" id="gSub"></div>
+        </div>
+        <div class="row">
+          <a id="gMap" target="_blank" rel="noopener">Карта группы ↗</a>
+          <button type="button" id="gRename">Переименовать</button>
+          <button type="button" id="gDelete" class="danger">Удалить группу</button>
+          <button type="button" id="gBack">← К списку</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h2>Участники</h2>
+        <table><tbody id="gMembers"></tbody></table>
+        <h2 style="margin-top:18px">Заблокированные</h2>
+        <table><tbody id="gBanned"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Чат</h2>
+        <div class="chat" id="gChat"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let key = ''; try { key = sessionStorage.getItem('nav_su') || ''; } catch (e) {}
+let current = null;
+
+function status(t, err) { $('status').textContent = t || ''; $('status').className = err ? 'err' : ''; }
+function ago(ms) {
+  if (!ms) return '—';
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return s + ' с назад';
+  if (s < 3600) return Math.round(s / 60) + ' мин назад';
+  if (s < 86400) return Math.round(s / 3600) + ' ч назад';
+  return Math.round(s / 86400) + ' дн назад';
+}
+function time(ms) { return new Date(ms).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method, cache: 'no-store',
+    headers: { 'X-Admin-Key': key, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ('ошибка ' + r.status));
+  return j;
+}
+
+async function loadList() {
+  try {
+    const j = await api('GET', 'api/su/groups');
+    try { sessionStorage.setItem('nav_su', key); } catch (e) {}
+    $('login').querySelector('input').classList.add('hidden');
+    $('login').querySelector('.primary').classList.add('hidden');
+    $('logout').classList.remove('hidden');
+    $('list').classList.remove('hidden'); $('group').classList.add('hidden');
+    $('cnt').textContent = '· ' + j.groups.length;
+    const tb = $('rows'); tb.innerHTML = '';
+    if (!j.groups.length) tb.innerHTML = '<tr><td colspan="7" class="sub">Групп пока нет.</td></tr>';
+    for (const g of j.groups) {
+      const tr = document.createElement('tr'); tr.className = 'click';
+      tr.innerHTML = `<td>${esc(g.name)}</td><td><b>${esc(g.code)}</b></td><td>${g.members}${g.banned ? `<span class="badge">бан ${g.banned}</span>` : ''}</td>
+        <td>${g.online}</td><td>${esc(g.admin || '—')}</td><td>${g.chat}</td><td>${ago(g.last_seen)}</td>`;
+      tr.onclick = () => openGroup(g.code);
+      tb.appendChild(tr);
+    }
+    status('');
+  } catch (e) { status(e.message, true); }
+}
+
+async function openGroup(code) {
+  try {
+    const g = await api('GET', 'api/su/group/' + encodeURIComponent(code));
+    current = g;
+    $('list').classList.add('hidden'); $('group').classList.remove('hidden');
+    $('gTitle').textContent = g.name;
+    $('gSub').textContent = `код ${g.code} · участников: ${g.members.length} · сообщений: ${(g.chat || []).length}`;
+    $('gMap').href = './?g=' + encodeURIComponent(g.code);
+    const mb = $('gMembers'); mb.innerHTML = '';
+    g.members.sort((a, b) => (b.id === g.admin) - (a.id === g.admin) || a.nick.localeCompare(b.nick, 'ru'));
+    for (const m of g.members) {
+      const tr = document.createElement('tr');
+      const isAdm = m.id === g.admin;
+      tr.innerHTML = `<td><span class="dot" style="background:${m.color}"></span>${esc(m.nick)}${isAdm ? '<span class="badge">админ</span>' : ''}
+          <div class="sub">${m.ago_sec >= 0 ? 'позиция ' + (m.ago_sec < 60 ? m.ago_sec + ' с' : Math.round(m.ago_sec / 60) + ' мин') + ' назад' : 'не делится позицией'}</div></td>
+        <td style="text-align:right" class="row"></td>`;
+      const cell = tr.lastElementChild; cell.style.justifyContent = 'flex-end';
+      if (!isAdm) cell.appendChild(btn('Сделать админом', () => act('admin', { id: m.id }, `Передать права администратора «${m.nick}»?`)));
+      cell.appendChild(btn('Удалить', () => act('kick', { id: m.id }, `Удалить «${m.nick}» из группы? Он сможет вступить снова по коду.`), 'danger'));
+      cell.appendChild(btn('Бан', () => act('ban', { id: m.id }, `Заблокировать «${m.nick}»? С этого телефона в группу больше не вступить.`), 'danger'));
+      mb.appendChild(tr);
+    }
+    if (!g.members.length) mb.innerHTML = '<tr><td class="sub">Никого нет.</td></tr>';
+    const bb = $('gBanned'); bb.innerHTML = '';
+    for (const b of (g.banned || [])) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${esc(b.nick)}<div class="sub">${time(b.ts)} · устройство ${esc(b.dev)}…</div></td><td style="text-align:right"></td>`;
+      tr.lastElementChild.appendChild(btn('Разблокировать', () => act('unban', { dev: b.dev }, `Разблокировать «${b.nick}»?`)));
+      bb.appendChild(tr);
+    }
+    if (!(g.banned || []).length) bb.innerHTML = '<tr><td class="sub">Никого.</td></tr>';
+    const ch = $('gChat'); ch.innerHTML = '';
+    const nick = {}; for (const m of g.members) nick[m.id] = m;
+    for (const c of (g.chat || []).slice().reverse()) {
+      const d = document.createElement('div'); d.className = 'msg';
+      d.innerHTML = `<div class="t"><span class="dot" style="background:${c.color}"></span><b>${esc(c.nick)}</b> <span class="sub">${time(c.ts)}</span><br>${esc(c.text)}</div>`;
+      d.appendChild(btn('Удалить', () => act('chat_delete', { msg: c.id }, 'Удалить сообщение?'), 'danger'));
+      ch.appendChild(d);
+    }
+    if (!(g.chat || []).length) ch.innerHTML = '<div class="sub">Сообщений нет.</div>';
+    status('');
+  } catch (e) { status(e.message, true); }
+}
+
+function btn(text, fn, cls) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+  if (cls) b.className = cls;
+  b.onclick = e => { e.stopPropagation(); fn(); };
+  return b;
+}
+
+async function act(action, args, question) {
+  if (question && !confirm(question)) return;
+  try {
+    await api('POST', 'api/mod/' + action, Object.assign({ code: current.code }, args));
+    if (action === 'delete_group') { current = null; await loadList(); status('Группа удалена'); return; }
+    await openGroup(current.code);
+    status('Готово');
+  } catch (e) { status(e.message, true); }
+}
+
+$('login').onsubmit = e => { e.preventDefault(); key = $('key').value.trim(); if (key) loadList(); };
+$('logout').onclick = () => { key = ''; try { sessionStorage.removeItem('nav_su'); } catch (e) {} location.reload(); };
+$('reload').onclick = loadList;
+$('gBack').onclick = loadList;
+$('gDelete').onclick = () => act('delete_group', {}, `Удалить группу «${current.name}» целиком? Все участники будут отключены.`);
+$('gRename').onclick = () => {
+  const n = prompt('Новое название группы', current.name);
+  if (n && n.trim()) act('rename', { name: n.trim() });
+};
+if (key) loadList();
+</script>
+</body>
+</html>

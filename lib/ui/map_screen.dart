@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart' hide Path;
 import '../data/models.dart';
 import '../nav/geo.dart';
 import '../state/app_state.dart';
+import 'chat_screen.dart';
 import 'group_screen.dart';
 import 'layers_sheet.dart';
 import 'library_screen.dart';
@@ -44,6 +45,9 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   late final Ticker _ticker;
   final ValueNotifier<_Disp?> _disp = ValueNotifier<_Disp?>(null);
   Duration _lastElapsed = Duration.zero;
+  Duration _lastEmit = Duration.zero;
+  double _idle = 0;
+  Timer? _wake;
   LatLng? _dPos;
   double? _dHead;
 
@@ -55,7 +59,51 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     s.addListener(_onState);
     s.overpass.addListener(_onState);
     s.group.addListener(_onState);
-    _ticker = createTicker(_onFrame)..start();
+    s.group.incoming.addListener(_onIncoming);
+    _ticker = createTicker(_onFrame);
+    _startTicker();
+    // Покадровая анимация работает, только пока есть что двигать. Когда машина стоит
+    // и курс не меняется, кадры не рисуются — это главная экономия батареи.
+    _wake = Timer.periodic(const Duration(milliseconds: 120), (_) => _maybeWake());
+  }
+
+  void _startTicker() {
+    if (_ticker.isActive) return;
+    _lastElapsed = Duration.zero;
+    _lastEmit = Duration.zero;
+    _idle = 0;
+    _ticker.start();
+  }
+
+  void _maybeWake() {
+    if (_ticker.isActive || !mounted) return;
+    final p = s.pos;
+    if (p == null) return;
+    final dp = _dPos;
+    final h = s.heading;
+    final dh = _dHead;
+    final need = dp == null ||
+        s.speed > 0.7 ||
+        distanceM(dp, p) > 0.3 ||
+        (h != null && (dh == null || wrap180(h - dh).abs() > 0.4));
+    if (need) _startTicker();
+  }
+
+  void _onIncoming() {
+    final m = s.group.incoming.value;
+    if (m == null || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('${m.nick}: ${m.text}', maxLines: 3, overflow: TextOverflow.ellipsis),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'Чат', onPressed: _openChat),
+      ));
+  }
+
+  void _openChat() {
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(state: s)));
   }
 
   @override
@@ -63,6 +111,8 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     s.removeListener(_onState);
     s.overpass.removeListener(_onState);
     s.group.removeListener(_onState);
+    s.group.incoming.removeListener(_onIncoming);
+    _wake?.cancel();
     _followResume?.cancel();
     _ticker.dispose();
     _disp.dispose();
@@ -89,7 +139,10 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final dt = ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.1);
     _lastElapsed = elapsed;
     final p = s.pos;
-    if (p == null) return;
+    if (p == null) {
+      _ticker.stop();
+      return;
+    }
     final h = s.heading;
 
     var target = p;
@@ -117,10 +170,19 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
 
     final old = _disp.value;
     final moved = old == null ||
-        distanceM(old.pos, _dPos!) > 0.02 ||
+        distanceM(old.pos, _dPos!) > 0.03 ||
         (old.heading == null) != (_dHead == null) ||
-        (old.heading != null && _dHead != null && wrap180(old.heading! - _dHead!).abs() > 0.05);
-    if (!moved) return;
+        (old.heading != null && _dHead != null && wrap180(old.heading! - _dHead!).abs() > 0.1);
+    if (!moved) {
+      // Всё доехало до цели — останавливаем кадры до следующего изменения.
+      _idle += dt;
+      if (_idle > 0.5) _ticker.stop();
+      return;
+    }
+    _idle = 0;
+    // Не чаще 60 раз в секунду (у iPhone Pro экран 120 Гц — вдвое больше кадров без пользы).
+    if (elapsed - _lastEmit < const Duration(milliseconds: 15) && _lastEmit != Duration.zero) return;
+    _lastEmit = elapsed;
     _disp.value = _Disp(_dPos!, _dHead);
     if (_mapReady && _follow) _applyFollow();
   }
@@ -678,7 +740,12 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final recDur = s.recStart == null ? Duration.zero : DateTime.now().difference(s.recStart!);
     return Row(
       children: [
-        btn(MapButton(icon: Icons.menu, tooltip: 'Меню', onTap: _openMenu, size: 56)),
+        btn(Badge(
+          isLabelVisible: s.group.unread > 0,
+          label: Text('${s.group.unread}'),
+          offset: const Offset(-4, 4),
+          child: MapButton(icon: Icons.menu, tooltip: 'Меню', onTap: _openMenu, size: 56),
+        )),
         const SizedBox(width: 8),
         btn(MapButton(
           icon: Icons.my_location,
@@ -781,6 +848,20 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                 Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(state: s)));
               },
             ),
+            if (s.group.inGroup)
+              ListTile(
+                leading: Badge(
+                  isLabelVisible: s.group.unread > 0,
+                  label: Text('${s.group.unread}'),
+                  child: const Icon(Icons.chat_bubble_outline),
+                ),
+                title: const Text('Чат группы'),
+                subtitle: Text(s.group.unread > 0 ? 'новых сообщений: ${s.group.unread}' : s.group.groupName ?? ''),
+                onTap: () {
+                  Navigator.pop(c);
+                  _openChat();
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.layers_outlined),
               title: const Text('Слои карты'),

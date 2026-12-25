@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -65,6 +65,9 @@ class AppState extends ChangeNotifier {
   Timer? _autosave;
 
   StreamSubscription<Position>? _posSub;
+  AppLifecycleListener? _life;
+  bool _inBackground = false;
+  String _lastSource = '';
   Timer? _tick;
   DateTime _lastTick = DateTime.now();
   int _idSeq = 0;
@@ -129,10 +132,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await startLocation();
     _tick = Timer.periodic(const Duration(milliseconds: 200), (_) => _onTick());
+    _life = AppLifecycleListener(onStateChange: _onLifecycle);
+  }
+
+  /// Свернули приложение: без записи трека и передачи позиции выключаем GPS и датчики
+  /// совсем; с ними — оставляем только GPS (датчики и перерисовка в фоне не нужны).
+  void _onLifecycle(AppLifecycleState st) {
+    if (st == AppLifecycleState.paused || st == AppLifecycleState.hidden) {
+      if (_inBackground) return;
+      _inBackground = true;
+      headingFilter.dispose();
+      _tick?.cancel();
+      _tick = null;
+      group.setForeground(false);
+      if (!background) {
+        _posSub?.cancel();
+        _posSub = null;
+      }
+    } else if (st == AppLifecycleState.resumed) {
+      if (!_inBackground) return;
+      _inBackground = false;
+      headingFilter.start();
+      _tick ??= Timer.periodic(const Duration(milliseconds: 200), (_) => _onTick());
+      group.setForeground(true);
+      if (_posSub == null) unawaited(startLocation());
+    }
   }
 
   @override
   void dispose() {
+    _life?.dispose();
     _tick?.cancel();
     _autosave?.cancel();
     _posSub?.cancel();
@@ -230,8 +259,13 @@ class AppState extends ChangeNotifier {
     final dt = now.difference(_lastTick).inMilliseconds / 1000.0;
     _lastTick = now;
     headingFilter.refreshSource();
+    // Перерисовывать экран отсюда только когда что-то поменялось: раньше это
+    // делалось 5 раз в секунду всегда — лишняя работа процессора.
+    var changed = headingFilter.source != _lastSource;
+    _lastSource = headingFilter.source;
     final lf = lastFix;
     if (lf != null && now.difference(lf).inMilliseconds > 3000 && pos != null) {
+      changed = true;
       if (!deadReckoning) {
         deadReckoning = true;
         drStart = now;
@@ -244,7 +278,7 @@ class AppState extends ChangeNotifier {
         drAccuracy += 0.08 * d + 0.3 * dt;
       }
     }
-    notifyListeners();
+    if (changed) notifyListeners();
   }
 
   double? get shownAccuracy => deadReckoning ? drAccuracy : accuracy;

@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/group_service.dart';
 import '../nav/geo.dart';
 import '../state/app_state.dart';
+import 'chat_screen.dart';
 import 'theme.dart';
 
 String agoText(int sec) {
@@ -127,6 +128,25 @@ class _GroupScreenState extends State<GroupScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (g.kickedReason != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0x1FFF5C4D),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0x80FF5C4D)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.info_outline, color: C.red),
+              const SizedBox(width: 10),
+              Expanded(child: Text(_cap(g.kickedReason!))),
+              IconButton(
+                onPressed: () => setState(() => g.kickedReason = null),
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ]),
+          ),
         const Text(
           'Участники группы видят друг друга на карте. Один создаёт группу и отправляет код остальным, '
           'они вступают по коду. Позиция видна только своей группе, передачу можно выключить в любой момент.',
@@ -194,8 +214,209 @@ class _GroupScreenState extends State<GroupScreen> {
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
               : Text(_createMode ? 'Создать группу' : 'Вступить', style: const TextStyle(fontSize: 16)),
         ),
+        const SizedBox(height: 20),
+        _serverAdmin(),
       ],
     );
+  }
+
+  static String _cap(String t) => t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+
+  Future<bool> _confirm(String title, String text, String ok) async {
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.red),
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(ok),
+          ),
+        ],
+      ),
+    );
+    return r == true;
+  }
+
+  /// Ключ администратора сервера — для владельца сервера: права во всех группах.
+  Widget _serverAdmin() {
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+        title: Text(
+          g.adminKey.isEmpty ? 'Администратор сервера' : 'Администратор сервера · ключ введён',
+          style: const TextStyle(fontSize: 14, color: C.text2),
+        ),
+        children: [
+          const Text(
+            'Для владельца сервера. С ключом вы можете удалять и блокировать участников и удалять группы. '
+            'Все группы сервера — на странице /admin.html в браузере.',
+            style: TextStyle(fontSize: 12, color: C.text2),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () async {
+                  final c = TextEditingController(text: g.adminKey);
+                  final v = await showDialog<String>(
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: const Text('Ключ администратора'),
+                      content: TextField(
+                        controller: c,
+                        autofocus: true,
+                        autocorrect: false,
+                        decoration: const InputDecoration(hintText: 'из файла admin.key на сервере'),
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Отмена')),
+                        FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Сохранить')),
+                      ],
+                    ),
+                  );
+                  if (v != null) {
+                    await g.setAdminKey(v);
+                    if (mounted) toast(context, v.isEmpty ? 'Ключ удалён' : (g.canModerate || !g.inGroup ? 'Ключ сохранён' : 'Ключ не подошёл'));
+                  }
+                },
+                child: Text(g.adminKey.isEmpty ? 'Ввести ключ' : 'Изменить ключ'),
+              ),
+            ),
+            if (g.inGroup && g.server.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => SharePlus.instance.share(ShareParams(text: '${g.server}/admin.html')),
+                  child: const Text('Ссылка на админку'),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _adminSection() {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.cardBorder)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.shield_outlined, color: C.accent, size: 20),
+          const SizedBox(width: 8),
+          Text(g.isAdmin ? 'Вы администратор группы' : 'Права администратора сервера',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 4),
+        const Text('Удалить или заблокировать участника — кнопка ⋮ у его имени.',
+            style: TextStyle(fontSize: 12, color: C.text2)),
+        if (g.banned.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          const Text('Заблокированы:', style: TextStyle(fontSize: 13, color: C.text2)),
+          for (final b in g.banned)
+            Row(children: [
+              Expanded(child: Text(b.nick)),
+              TextButton(
+                onPressed: () => _run(() => g.unban(b.dev)),
+                child: const Text('Разблокировать'),
+              ),
+            ]),
+        ],
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () async {
+                final c = TextEditingController(text: g.groupName);
+                final v = await showDialog<String>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    title: const Text('Название группы'),
+                    content: TextField(controller: c, autofocus: true),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(d), child: const Text('Отмена')),
+                      FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Сохранить')),
+                    ],
+                  ),
+                );
+                if (v != null && v.isNotEmpty) _run(() => g.renameGroup(v));
+              },
+              child: const Text('Переименовать'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFF8A7F)),
+              onPressed: () async {
+                if (await _confirm('Удалить группу?', 'Группа «${g.groupName}» исчезнет у всех участников, чат тоже.', 'Удалить')) {
+                  if (widget.state.settings.targetId?.startsWith('m:') ?? false) widget.state.setTarget(null);
+                  _run(() => g.deleteGroup());
+                }
+              },
+              child: const Text('Удалить группу'),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _memberAction(GroupMember m) async {
+    final a = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.bg,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(m.nick, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ),
+          if (m.id != g.adminId)
+            ListTile(
+              leading: const Icon(Icons.shield_outlined, color: C.accent),
+              title: const Text('Передать права администратора'),
+              onTap: () => Navigator.pop(c, 'admin'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.person_remove_outlined),
+            title: const Text('Удалить из группы'),
+            subtitle: const Text('сможет вступить снова по коду'),
+            onTap: () => Navigator.pop(c, 'kick'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.block, color: C.red),
+            title: const Text('Заблокировать', style: TextStyle(color: C.red)),
+            subtitle: const Text('с этого телефона в группу больше не вступить'),
+            onTap: () => Navigator.pop(c, 'ban'),
+          ),
+        ]),
+      ),
+    );
+    if (a == null || !mounted) return;
+    switch (a) {
+      case 'admin':
+        if (await _confirm('Передать права?', '«${m.nick}» станет администратором группы, а вы — обычным участником.', 'Передать')) {
+          _run(() => g.makeAdmin(m.id));
+        }
+      case 'kick':
+        if (await _confirm('Удалить «${m.nick}»?', 'Участник пропадёт из группы. Вступить снова он сможет только по коду.', 'Удалить')) {
+          _run(() => g.kick(m.id));
+        }
+      case 'ban':
+        if (await _confirm('Заблокировать «${m.nick}»?', 'Участник будет удалён и не сможет вступить снова с этого телефона.', 'Заблокировать')) {
+          _run(() => g.ban(m.id));
+        }
+    }
   }
 
   Widget _inGroup() {
@@ -254,6 +475,14 @@ class _GroupScreenState extends State<GroupScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(state: s))),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: Text(g.unread > 0 ? 'Чат группы · новых: ${g.unread}' : 'Чат группы',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
           ]),
         ),
         const SizedBox(height: 8),
@@ -281,6 +510,7 @@ class _GroupScreenState extends State<GroupScreen> {
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2, letterSpacing: 0.8)),
         ),
         for (final m in list) _memberTile(m, me),
+        if (g.canModerate) _adminSection(),
         const SizedBox(height: 16),
         Row(children: [
           Expanded(
@@ -312,7 +542,9 @@ class _GroupScreenState extends State<GroupScreen> {
                   context: context,
                   builder: (d) => AlertDialog(
                     title: const Text('Выйти из группы?'),
-                    content: const Text('Чтобы вернуться, понадобится код группы.'),
+                    content: Text(g.isAdmin && g.members.length > 1
+                        ? 'Вы администратор — права перейдут к тому, кто раньше всех вступил. Можно заранее передать их вручную (⋮ у участника). Чтобы вернуться, понадобится код группы.'
+                        : 'Чтобы вернуться, понадобится код группы.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Остаться')),
                       FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Выйти')),
@@ -328,6 +560,8 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ),
         ]),
+        const SizedBox(height: 12),
+        _serverAdmin(),
       ],
     );
   }
@@ -353,7 +587,10 @@ class _GroupScreenState extends State<GroupScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(isMe ? '${m.nick} (вы)' : m.nick, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    Text(
+                      [isMe ? '${m.nick} (вы)' : m.nick, if (m.id == g.adminId) '· админ'].join(' '),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
                     Text(
                       [if (p != null) '${(m.speed * 3.6).round()} км/ч', agoText(m.ageSec)].join(' · '),
                       style: const TextStyle(fontSize: 12, color: C.text2),
@@ -361,6 +598,12 @@ class _GroupScreenState extends State<GroupScreen> {
                   ]),
                 ),
                 if (dist != null) Text(dist, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                if (g.canModerate && !isMe)
+                  IconButton(
+                    tooltip: 'Модерация',
+                    onPressed: () => _memberAction(m),
+                    icon: const Icon(Icons.more_vert),
+                  ),
               ]),
             ),
           ),

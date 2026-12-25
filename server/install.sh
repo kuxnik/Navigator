@@ -115,4 +115,11 @@ echo
 echo "  Адрес для приложения:  https://${DOMAIN}"
 echo "  Карта группы на ПК:    https://${DOMAIN}/?g=КОД_ГРУППЫ"
 echo
+for i in $(seq 1 10); do [ -s /var/lib/navigator/admin.key ] && break; sleep 1; done
+if [ -s /var/lib/navigator/admin.key ]; then
+  echo "  Администратор сервера: https://${DOMAIN}/admin.html"
+  echo "  Ключ администратора:   $(cat /var/lib/navigator/admin.key)"
+  echo "  (ключ не показывайте никому; посмотреть снова: sudo cat /var/lib/navigator/admin.key)"
+  echo
+fi
 echo "Обновить сервер — запустить эту же команду ещё раз."
