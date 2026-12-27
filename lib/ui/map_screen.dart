@@ -638,6 +638,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
         MapButton(
           icon: Icons.navigation,
           tooltip: s.settings.headingUp ? 'Север вверху' : 'Курс вверху',
+          size: 44,
           active: !s.settings.headingUp,
           onTap: () {
             s.updateSettings((x) => x.headingUp = !x.headingUp);
@@ -656,15 +657,48 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
           ),
         ),
         const SizedBox(height: 8),
-        MapButton(icon: Icons.add, tooltip: 'Приблизить', onTap: () => _zoomBy(1)),
+        MapButton(icon: Icons.add, tooltip: 'Приблизить', size: 44, onTap: () => _zoomBy(1)),
         const SizedBox(height: 8),
-        MapButton(icon: Icons.remove, tooltip: 'Отдалить', onTap: () => _zoomBy(-1)),
+        MapButton(icon: Icons.remove, tooltip: 'Отдалить', size: 44, onTap: () => _zoomBy(-1)),
         const SizedBox(height: 8),
         MapButton(
           icon: Icons.straighten,
           tooltip: 'Линейка по курсу',
+          size: 44,
           active: s.settings.ruler,
           onTap: () => s.updateSettings((x) => x.ruler = !x.ruler),
+        ),
+        const SizedBox(height: 6),
+        Badge(
+          isLabelVisible: s.group.unread > 0,
+          label: Text('${s.group.unread}'),
+          child: MapButton(icon: Icons.menu, tooltip: 'Меню', size: 44, onTap: _openMenu),
+        ),
+        const SizedBox(height: 6),
+        MapButton(icon: Icons.my_location, tooltip: 'Следовать за мной', active: _follow,
+            size: 44, onTap: () => _setFollow(true)),
+        const SizedBox(height: 6),
+        MapButton(
+          icon: Icons.add_location_alt_outlined,
+          tooltip: 'Поставить точку здесь',
+          size: 44,
+          onTap: () {
+            final p = s.pos;
+            if (p == null) {
+              toast(context, 'Позиция ещё не определена. Точку можно поставить долгим нажатием на карте.');
+              return;
+            }
+            showPointDialog(context, s, lat: p.latitude, lon: p.longitude);
+          },
+        ),
+        const SizedBox(height: 6),
+        MapButton(
+          icon: s.recording ? Icons.stop_circle : Icons.fiber_manual_record,
+          tooltip: s.recording ? 'Остановить запись' : 'Начать запись трека',
+          borderColor: s.recording ? C.red : null,
+          size: 44,
+          onTap: _toggleRecording,
+          child: Icon(s.recording ? Icons.stop_circle : Icons.fiber_manual_record, color: C.red, size: 22),
         ),
       ],
     );
@@ -675,116 +709,52 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final dr = s.deadReckoning;
     final acc = s.shownAccuracy;
     final srcColor = dr ? C.accent : (s.pos == null ? C.grey : C.green);
-    final srcLabel = dr ? 'Счисление' : s.headingSource;
-    // Без фона: читаемость на любой подложке даёт тёмная обводка-тень у текста.
-    const halo = [
-      Shadow(color: Color(0xE6000000), blurRadius: 3),
-      Shadow(color: Color(0xE6000000), blurRadius: 6),
-    ];
-    const big = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.text, height: 1, shadows: halo);
-    const small = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.text, shadows: halo);
-    Widget cell(Widget top, String label) => Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [top, const SizedBox(height: 3), Text(label, style: small)],
-          ),
-        );
-    return SizedBox(
-      height: 58,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          children: [
-            cell(Text('${dr ? '≈' : ''}${(s.speed * 3.6).round()}', style: big), 'км/ч'),
-            cell(
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                if (h != null)
-                  Transform.rotate(
-                    angle: deg2rad(h),
-                    child: const Icon(Icons.navigation, size: 24, color: C.text, shadows: halo),
-                  ),
-                if (h != null) const SizedBox(width: 4),
-                Text(h == null ? '—' : '${h.round()}°', style: big),
-              ]),
-              'курс',
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(children: [
-                    Container(width: 9, height: 9, decoration: BoxDecoration(color: srcColor, shape: BoxShape.circle)),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(srcLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: srcColor, shadows: halo)),
-                    ),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text(acc == null ? 'GPS —' : 'GPS ±${acc.round()} м', style: small),
-                ],
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(children: [
+              const Icon(Icons.speed, size: 17, color: C.text2),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '${dr ? '≈' : ''}${(s.speed * 3.6).round()} км/ч',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.text),
+                ),
               ),
-            ),
-          ],
-        ),
+            ]),
+          ),
+          Expanded(
+            child: Row(children: [
+              if (h != null)
+                Transform.rotate(
+                  angle: deg2rad(h),
+                  child: const Icon(Icons.navigation, size: 17, color: C.text),
+                ),
+              if (h != null) const SizedBox(width: 5),
+              Text(h == null ? '—' : '${h.round()}°',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text)),
+              const SizedBox(width: 5),
+              const Text('курс', style: TextStyle(fontSize: 11, color: C.text2)),
+            ]),
+          ),
+          Expanded(
+            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Container(width: 7, height: 7, decoration: BoxDecoration(color: srcColor, shape: BoxShape.circle)),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(acc == null ? 'GPS —' : 'GPS ±${acc.round()} м',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.text)),
+              ),
+            ]),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buttonsRow() {
-    Widget btn(Widget w) => Expanded(child: w);
-    final recDur = s.recStart == null ? Duration.zero : DateTime.now().difference(s.recStart!);
-    return Row(
-      children: [
-        btn(Badge(
-          isLabelVisible: s.group.unread > 0,
-          label: Text('${s.group.unread}'),
-          offset: const Offset(-4, 4),
-          child: MapButton(icon: Icons.menu, tooltip: 'Меню', onTap: _openMenu, size: 56),
-        )),
-        const SizedBox(width: 8),
-        btn(MapButton(
-          icon: Icons.my_location,
-          tooltip: 'Следовать за мной',
-          active: _follow,
-          size: 56,
-          onTap: () => _setFollow(true),
-        )),
-        const SizedBox(width: 8),
-        btn(MapButton(
-          icon: Icons.add_location_alt_outlined,
-          tooltip: 'Поставить точку здесь',
-          size: 56,
-          onTap: () {
-            final p = s.pos;
-            if (p == null) {
-              toast(context, 'Позиция ещё не определена. Точку можно поставить долгим нажатием на карте.');
-              return;
-            }
-            showPointDialog(context, s, lat: p.latitude, lon: p.longitude);
-          },
-        )),
-        const SizedBox(width: 8),
-        btn(MapButton(
-          icon: Icons.fiber_manual_record,
-          tooltip: s.recording ? 'Остановить запись' : 'Начать запись трека',
-          borderColor: s.recording ? C.red : null,
-          size: 56,
-          onTap: _toggleRecording,
-          child: s.recording
-              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(width: 12, height: 12, decoration: const BoxDecoration(color: C.red, shape: BoxShape.circle)),
-                  const SizedBox(width: 6),
-                  Text(fmtClock(recDur),
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text)),
-                ])
-              : const Icon(Icons.fiber_manual_record, color: C.red, size: 22),
-        )),
-      ],
     );
   }
 
@@ -919,8 +889,6 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                     const Spacer(),
                     _attribution(),
                     _infoRow(),
-                    const SizedBox(height: 8),
-                    _buttonsRow(),
                   ],
                 ),
               ),

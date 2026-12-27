@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 
 class C {
-  static const bg = Color(0xFF12161A);
-  static const card = Color(0xFF1A1F24);
-  static const cardBorder = Color(0xFF252C32);
-  static const panel = Color(0xEB0E1114); // полупрозрачная панель поверх карты
-  static const panelBorder = Color(0xFF2B3238);
-  static const button = Color(0xFF232A30);
+  static const bg = Color(0xFF0C1410);
+  static const card = Color(0xFF142019);
+  static const cardBorder = Color(0xFF25372D);
+  static const panel = Color(0xE80C1712); // полупрозрачная панель поверх карты
+  static const panelBorder = Color(0xFF2B4034);
+  static const button = Color(0xFF1B2A21);
   static const text = Color(0xFFF1F3F5);
   static const text2 = Color(0xFFA9B1BA);
   static const accent = Color(0xFFFFB020); // цель
-  static const blue = Color(0xFF4DA3FF); // я, мой трек
-  static const blueActive = Color(0xFF1E4E80);
-  static const green = Color(0xFF5FD38D);
+  static const blue = Color(0xFF58B98B); // я, мой трек
+  static const blueActive = Color(0xFF214D37);
+  static const green = Color(0xFF72D9A0);
   static const red = Color(0xFFFF5C4D);
   static const grey = Color(0xFF8A939C);
   static const purple = Color(0xFFC38BFF);
-  static const halo = Color(0xFF0B0E10);
+  static const halo = Color(0xFF080D0A);
 }
 
 ThemeData buildTheme() {
