@@ -27,14 +27,25 @@ Widget baseTileLayer(AppState s) {
   final m = s.currentMap;
   final src = s.mbSource;
   if (m != null && src != null) {
-    return TileLayer(
-      key: ValueKey('mb_${m.id}'),
-      urlTemplate: 'mbtiles://{z}/{x}/{y}',
-      tileProvider: MbTilesTileProvider(src),
-      minNativeZoom: m.minZoom,
-      maxNativeZoom: m.maxZoom,
-      maxZoom: 20,
-      userAgentPackageName: kUserAgent,
+    // Офлайн-растры приводим к тёмной зелёной палитре референса.
+    // Яркость снижается, цветовой баланс слегка смещается в зелёный,
+    // но дороги, подписи и контуры остаются различимыми.
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(<double>[
+        0.38, 0.00, 0.00, 0, 0,
+        0.00, 0.48, 0.00, 0, 4,
+        0.00, 0.00, 0.40, 0, 0,
+        0.00, 0.00, 0.00, 1, 0,
+      ]),
+      child: TileLayer(
+        key: ValueKey('mb_${m.id}'),
+        urlTemplate: 'mbtiles://{z}/{x}/{y}',
+        tileProvider: MbTilesTileProvider(src),
+        minNativeZoom: m.minZoom,
+        maxNativeZoom: m.maxZoom,
+        maxZoom: 20,
+        userAgentPackageName: kUserAgent,
+      ),
     );
   }
   return TileLayer(
