@@ -12,7 +12,7 @@ import '../state/app_state.dart';
 const String kUserAgent = 'ru.kuxnik.navigator';
 const String kHttpUserAgent = 'ru.kuxnik.navigator (+https://github.com/kuxnik/Navigator)';
 
-/// Подложка: выбранная карта .mbtiles или онлайн OSM, если карт нет.
+/// Подложка: пользовательская офлайн-карта, спутник или тёмная базовая карта.
 Widget baseTileLayer(AppState s) {
   if (s.settings.mapId == kSatMapId) {
     return TileLayer(
@@ -38,9 +38,12 @@ Widget baseTileLayer(AppState s) {
     );
   }
   return TileLayer(
-    key: const ValueKey('osm'),
-    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    tileProvider: CachedTileProvider('osm', kHttpUserAgent),
+    key: const ValueKey('dark_topo_base'),
+    // Тёмная подложка CARTO сохраняет подписи и дороги, не требуя API-ключа.
+    // Для настоящих топографических горизонталей позже потребуется отдельный
+    // контурный тайловый источник или офлайн-набор высотных данных.
+    urlTemplate: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    tileProvider: CachedTileProvider('carto_dark', kHttpUserAgent),
     maxNativeZoom: 19,
     maxZoom: 20,
     userAgentPackageName: kUserAgent,
@@ -110,7 +113,7 @@ List<Polyline> trackPolylines(Track t, {required bool carOnly, double width = 3.
       Polyline(
         points: r,
         strokeWidth: width,
-        color: Color(t.color),
+        color: const Color(0xFF39E878),
         borderStrokeWidth: 2,
         borderColor: const Color(0xFF0B0E10),
       ),
