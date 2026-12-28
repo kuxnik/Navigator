@@ -559,7 +559,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
               const SizedBox(width: 6),
               const Text('ПРОФИЛЬ ВЫСОТЫ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
               const Spacer(),
-              Text('${points.map((x) => x.ele!).reduce(math.min).round()}–${points.map((x) => x.ele!).reduce(math.max).round()} м',
+              Text('${points.map((x) => x.ele!).reduce((a, b) => a < b ? a : b).round()}–${points.map((x) => x.ele!).reduce((a, b) => a > b ? a : b).round()} м',
                 style: const TextStyle(color: C.text2, fontSize: 11)),
             ]),
             const SizedBox(height: 4),
@@ -960,8 +960,8 @@ class _ElevationPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2 || size.width <= 0 || size.height <= 0) return;
-    final low = values.reduce(math.min);
-    final high = values.reduce(math.max);
+    final low = values.reduce((a, b) => a < b ? a : b);
+    final high = values.reduce((a, b) => a > b ? a : b);
     final span = math.max(1.0, high - low);
     final path = Path();
     for (var i = 0; i < values.length; i++) {
