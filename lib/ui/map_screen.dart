@@ -511,7 +511,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final points = s.rec.where((x) => x.ele != null).toList();
     final hasProfile = points.length >= 2;
     return Panel(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
       border: C.green,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -521,7 +521,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             const SizedBox(width: 8),
             Expanded(child: Text('МАРШРУТ · ${t.name}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: C.text, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.6))),
+              style: const TextStyle(color: C.text, fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 0.2))),
             IconButton(
               visualDensity: VisualDensity.compact,
               tooltip: 'Сбросить цель',
@@ -533,11 +533,11 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('РАССТОЯНИЕ ДО ЦЕЛИ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
-              Text(fmtDist(dist), style: const TextStyle(color: C.green, fontSize: 32, height: 1.15, fontWeight: FontWeight.w800)),
+              Text(fmtDist(dist), style: const TextStyle(color: C.green, fontSize: 36, height: 1.1, fontWeight: FontWeight.w800)),
             ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               const Text('АЗИМУТ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
-              Text('${brg.round()}°', style: const TextStyle(color: C.text, fontSize: 21, fontWeight: FontWeight.w700)),
+              Text('${brg.round()}°', style: const TextStyle(color: C.text, fontSize: 24, fontWeight: FontWeight.w700)),
             ]),
           ]),
           const SizedBox(height: 8),
@@ -644,7 +644,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
         MapButton(
           icon: Icons.navigation,
           tooltip: s.settings.headingUp ? 'Север вверху' : 'Курс вверху',
-          size: 44,
+          size: 52,
           active: !s.settings.headingUp,
           onTap: () {
             s.updateSettings((x) => x.headingUp = !x.headingUp);
@@ -662,32 +662,32 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        MapButton(icon: Icons.add, tooltip: 'Приблизить', size: 44, onTap: () => _zoomBy(1)),
-        const SizedBox(height: 8),
-        MapButton(icon: Icons.remove, tooltip: 'Отдалить', size: 44, onTap: () => _zoomBy(-1)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 9),
+        MapButton(icon: Icons.add, tooltip: 'Приблизить', size: 52, onTap: () => _zoomBy(1)),
+        const SizedBox(height: 9),
+        MapButton(icon: Icons.remove, tooltip: 'Отдалить', size: 52, onTap: () => _zoomBy(-1)),
+        const SizedBox(height: 9),
         MapButton(
           icon: Icons.straighten,
           tooltip: 'Линейка по курсу',
-          size: 44,
+          size: 52,
           active: s.settings.ruler,
           onTap: () => s.updateSettings((x) => x.ruler = !x.ruler),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 9),
         Badge(
           isLabelVisible: s.group.unread > 0,
           label: Text('${s.group.unread}'),
-          child: MapButton(icon: Icons.menu, tooltip: 'Меню', size: 44, onTap: _openMenu),
+          child: MapButton(icon: Icons.menu, tooltip: 'Меню', size: 52, onTap: _openMenu),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 9),
         MapButton(icon: Icons.my_location, tooltip: 'Следовать за мной', active: _follow,
-            size: 44, onTap: () => _setFollow(true)),
-        const SizedBox(height: 6),
+            size: 52, onTap: () => _setFollow(true)),
+        const SizedBox(height: 9),
         MapButton(
           icon: Icons.add_location_alt_outlined,
           tooltip: 'Поставить точку здесь',
-          size: 44,
+          size: 52,
           onTap: () {
             final p = s.pos;
             if (p == null) {
@@ -697,12 +697,12 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             showPointDialog(context, s, lat: p.latitude, lon: p.longitude);
           },
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 9),
         MapButton(
           icon: s.recording ? Icons.stop_circle : Icons.fiber_manual_record,
           tooltip: s.recording ? 'Остановить запись' : 'Начать запись трека',
           borderColor: s.recording ? C.red : null,
-          size: 44,
+          size: 52,
           onTap: _toggleRecording,
           child: Icon(s.recording ? Icons.stop_circle : Icons.fiber_manual_record, color: C.red, size: 22),
         ),
@@ -716,7 +716,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final acc = s.shownAccuracy;
     final srcColor = dr ? C.accent : (s.pos == null ? C.grey : C.green);
     return Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
@@ -728,7 +728,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                   '${dr ? '≈' : ''}${(s.speed * 3.6).round()} км/ч',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.text),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.text),
                 ),
               ),
             ]),
@@ -742,7 +742,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                 ),
               if (h != null) const SizedBox(width: 5),
               Text(h == null ? '—' : '${h.round()}°',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text)),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text)),
               const SizedBox(width: 5),
               const Text('курс', style: TextStyle(fontSize: 11, color: C.text2)),
             ]),
@@ -948,8 +948,8 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             // Панель управления привязана к нижней части экрана, а не к
             // высоте верхних карточек GPS/цели: появление баннера не сдвигает её.
             Positioned(
-              right: 12,
-              bottom: 76,
+              right: 14,
+              bottom: 82,
               child: SafeArea(
                 child: _rightColumn(),
               ),

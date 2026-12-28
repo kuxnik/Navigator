@@ -120,8 +120,9 @@ class TrackScreen extends StatelessWidget {
                   if (st.eleMin != null && st.eleMax != null && st.eleMax! - st.eleMin! > 1) ...[
                     const SizedBox(height: 8),
                     Container(
-                      height: 56,
-                      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(10)),
+                      height: 92,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.cardBorder)),
                       child: CustomPaint(painter: _ElevationPainter(track.points)),
                     ),
                   ],
@@ -263,7 +264,7 @@ class _ElevationPainter extends CustomPainter {
       ..lineTo(last.dx, size.height)
       ..lineTo(4, size.height)
       ..close();
-    canvas.drawPath(fill, Paint()..color = const Color(0xFF1E3A55));
+    canvas.drawPath(fill, Paint()..color = C.green.withAlpha(24));
     canvas.drawPath(
         line,
         Paint()
