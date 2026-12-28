@@ -785,64 +785,112 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       context: context,
       backgroundColor: C.bg,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.place_outlined),
-              title: const Text('Точки'),
-              subtitle: Text('${s.points.length} шт.'),
-              onTap: () {
-                Navigator.pop(c);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => PointsScreen(state: s)));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.map_outlined),
-              title: const Text('Карты и треки'),
-              subtitle: Text('${s.maps.length} карт · ${s.tracks.length} треков'),
-              onTap: () {
-                Navigator.pop(c);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(state: s)));
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.groups_outlined, color: s.group.inGroup ? C.blue : null),
-              title: const Text('Группа'),
-              subtitle: Text(s.group.inGroup
-                  ? '${s.group.groupName} · ${s.group.members.length} уч.${s.group.sharing ? '' : ' · вы скрыты'}'
-                  : 'видеть друг друга на карте'),
-              onTap: () {
-                Navigator.pop(c);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(state: s)));
-              },
-            ),
-            if (s.group.inGroup)
-              ListTile(
-                leading: Badge(
-                  isLabelVisible: s.group.unread > 0,
-                  label: Text('${s.group.unread}'),
-                  child: const Icon(Icons.chat_bubble_outline),
-                ),
-                title: const Text('Чат группы'),
-                subtitle: Text(s.group.unread > 0 ? 'новых сообщений: ${s.group.unread}' : s.group.groupName ?? ''),
-                onTap: () {
-                  Navigator.pop(c);
-                  _openChat();
-                },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 4, 4, 14),
+                child: Text('Navigator', style: TextStyle(
+                  color: C.text, fontSize: 22, fontWeight: FontWeight.w700,
+                )),
               ),
-            ListTile(
-              leading: const Icon(Icons.layers_outlined),
-              title: const Text('Слои карты'),
-              onTap: () {
-                Navigator.pop(c);
-                showLayersSheet(context, s);
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
+              _menuSection(
+                icon: Icons.explore_outlined,
+                title: 'Навигация',
+                subtitle: 'Точки · Карты и треки',
+                details: [
+                  _menuAction(Icons.place_outlined, 'Точки', () {
+                    Navigator.pop(c);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => PointsScreen(state: s)));
+                  }),
+                  _menuAction(Icons.map_outlined, 'Карты и треки', () {
+                    Navigator.pop(c);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(state: s)));
+                  }),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _menuSection(
+                icon: Icons.groups_outlined,
+                title: 'Группа',
+                subtitle: s.group.inGroup
+                    ? '${s.group.groupName} · ${s.group.members.length} участников'
+                    : 'Обмениваться позициями с участниками',
+                details: [
+                  _menuAction(Icons.groups_outlined, 'Участники группы', () {
+                    Navigator.pop(c);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => GroupScreen(state: s)));
+                  }),
+                  if (s.group.inGroup)
+                    _menuAction(Icons.chat_bubble_outline, s.group.unread > 0
+                        ? 'Чат · ${s.group.unread} новых' : 'Чат группы', () {
+                      Navigator.pop(c);
+                      _openChat();
+                    }),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _menuSection(
+                icon: Icons.layers_outlined,
+                title: 'Карта',
+                subtitle: 'Подложка и дополнительные слои',
+                details: [
+                  _menuAction(Icons.layers_outlined, 'Слои карты', () {
+                    Navigator.pop(c);
+                    showLayersSheet(context, s);
+                  }),
+                ],
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _menuSection({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<Widget> details,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: C.panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: C.border),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(icon, color: C.green, size: 25),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(color: C.text, fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(subtitle, style: const TextStyle(color: C.text2, fontSize: 12)),
+          ])),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 6, children: details),
+      ]),
+    );
+  }
+
+  Widget _menuAction(IconData icon, String label, VoidCallback onTap) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 17),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: C.text,
+        side: BorderSide(color: C.border),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
