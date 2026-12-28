@@ -86,7 +86,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (lat == null || lon == null) return;
     final name = point?.name ?? 'Моё местоположение';
     final encoded = Uri.encodeComponent(name);
-    final message = '📍 $name\\n${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}\\n[[NAVPOINT|$lat|$lon|$encoded]]';
+    final message = '📍 $name\n${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}\n[[NAVPOINT|$lat|$lon|$encoded]]';
     setState(() => _sending = true);
     try {
       await g.sendChat(message);
@@ -99,7 +99,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   ({double lat, double lon, String name})? _pointData(String text) {
-    final match = RegExp(r'\\[\\[NAVPOINT\\|(-?\\d+(?:\\.\\d+)?)\\|(-?\\d+(?:\\.\\d+)?)\\|([^\\]]*)\\]\\]').firstMatch(text);
+    final match = RegExp(r'\[\[NAVPOINT\|(-?\d+(?:\.\d+)?)\|(-?\d+(?:\.\d+)?)\|([^\]]*)\]\]').firstMatch(text);
     if (match == null) return null;
     final lat = double.tryParse(match.group(1)!);
     final lon = double.tryParse(match.group(2)!);
@@ -256,7 +256,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: TextStyle(color: Color(m.color), fontWeight: FontWeight.w700, fontSize: 13)),
             Builder(builder: (context) {
               final point = _pointData(m.text);
-              final visibleText = m.text.replaceFirst(RegExp(r'\\n?\\[\\[NAVPOINT\\|[^\\]]+\\]\\]'), '').trim();
+              final visibleText = m.text.replaceFirst(RegExp(r'\n?\[\[NAVPOINT\|[^\]]+\]\]'), '').trim();
               return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(visibleText, style: const TextStyle(fontSize: 16)),
                 if (point != null) ...[
