@@ -22,7 +22,7 @@ class TrackScreen extends StatelessWidget {
     final ele = (st.eleMin != null && st.eleMax != null) ? '${st.eleMin!.round()}–${st.eleMax!.round()} м' : '—';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Трек'),
+        title: const Text('Маршрут'),
         actions: [
           IconButton(
             tooltip: 'Поделиться',
@@ -113,6 +113,10 @@ class TrackScreen extends StatelessWidget {
                       StatTile(value: ele, label: 'высота'),
                     ],
                   ),
+                  if (track.points.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _RouteCoordinates(track: track),
+                  ],
                   if (st.eleMin != null && st.eleMax != null && st.eleMax! - st.eleMin! > 1) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -156,6 +160,54 @@ class TrackScreen extends StatelessWidget {
           border: Border.all(color: C.bg, width: 3),
         ),
       );
+}
+
+class _RouteCoordinates extends StatelessWidget {
+  const _RouteCoordinates({required this.track});
+  final Track track;
+
+  String _coord(double value, bool latitude) =>
+      '${value.abs().toStringAsFixed(5)}° ${latitude ? (value >= 0 ? 'N' : 'S') : (value >= 0 ? 'E' : 'W')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final first = track.points.first;
+    final last = track.points.last;
+    double up = 0, down = 0;
+    double? prev;
+    for (final p in track.points) {
+      final e = p.ele;
+      if (e == null) continue;
+      if (prev != null) {
+        if (e > prev) up += e - prev;
+        if (e < prev) down += prev - e;
+      }
+      prev = e;
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: C.cardBorder)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('КООРДИНАТЫ И ПЕРЕПАД ВЫСОТ', style: TextStyle(
+          color: C.text2, fontSize: 11, letterSpacing: 0.7, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text('Старт  ${_coord(first.lat, true)}  ${_coord(first.lon, false)}',
+          style: const TextStyle(color: C.text, fontSize: 12)),
+        const SizedBox(height: 4),
+        Text('Финиш  ${_coord(last.lat, true)}  ${_coord(last.lon, false)}',
+          style: const TextStyle(color: C.text, fontSize: 12)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Text('↗ Набор +${up.round()} м',
+            style: const TextStyle(color: C.green, fontWeight: FontWeight.w700, fontSize: 12))),
+          Expanded(child: Text('↘ Спуск −${down.round()} м',
+            textAlign: TextAlign.end,
+            style: const TextStyle(color: C.text2, fontWeight: FontWeight.w700, fontSize: 12))),
+        ]),
+      ]),
+    );
+  }
 }
 
 class _ElevationPainter extends CustomPainter {
@@ -215,7 +267,7 @@ class _ElevationPainter extends CustomPainter {
     canvas.drawPath(
         line,
         Paint()
-          ..color = C.blue
+          ..color = C.green
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2);
     final tp = TextPainter(
