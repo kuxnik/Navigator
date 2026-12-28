@@ -938,13 +938,20 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                     _targetCard(),
                     if (s.target != null && s.pos != null) const SizedBox(height: 8),
                     _banner(),
-                    const SizedBox(height: 8),
-                    Align(alignment: Alignment.topRight, child: _rightColumn()),
                     const Spacer(),
                     _attribution(),
                     _infoRow(),
                   ],
                 ),
+              ),
+            ),
+            // Панель управления привязана к нижней части экрана, а не к
+            // высоте верхних карточек GPS/цели: появление баннера не сдвигает её.
+            Positioned(
+              right: 12,
+              bottom: 76,
+              child: SafeArea(
+                child: _rightColumn(),
               ),
             ),
           ],
