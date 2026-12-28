@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
+import 'dart:math' as math;\nimport 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -507,61 +507,66 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     if (p == null || t == null) return const SizedBox.shrink();
     final dist = distanceM(p, t.pos);
     final brg = bearingDeg(p, t.pos);
-    return GestureDetector(
-      onTap: () {
-        final id = t.id;
-        if (id.startsWith('m:')) {
-          final m = s.group.member(id.substring(2));
-          if (m != null) showMemberSheet(context, s, m);
-        } else {
-          openPointEditor(context, s, t);
-        }
-      },
-      child: Panel(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: const BoxDecoration(color: Color(0xFF2A2310), shape: BoxShape.circle),
-              child: ValueListenableBuilder<_Disp?>(
-                valueListenable: _disp,
-                builder: (context, d, _) => Transform.rotate(
-                  angle: deg2rad(brg + _rotation),
-                  child: const Icon(Icons.navigation, color: C.accent, size: 40),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('До цели · ${t.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: C.text2)),
-                  Text(fmtDist(dist),
-                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.text, height: 1.1)),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                const Text('азимут', style: TextStyle(fontSize: 12, color: C.text2)),
-                Text('${brg.round()}°',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.text)),
-              ],
-            ),
+    final points = s.rec.where((x) => x.ele != null).toList();
+    final hasProfile = points.length >= 2;
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      border: C.green,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            const Icon(Icons.navigation, color: C.green, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text('МАРШРУТ · ${t.name}',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: C.text, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.6))),
             IconButton(
+              visualDensity: VisualDensity.compact,
               tooltip: 'Сбросить цель',
               onPressed: () => s.setTarget(null),
-              icon: const Icon(Icons.close, color: C.text2),
+              icon: const Icon(Icons.close, color: C.text2, size: 20),
             ),
+          ]),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('РАССТОЯНИЕ ДО ЦЕЛИ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
+              Text(fmtDist(dist), style: const TextStyle(color: C.green, fontSize: 32, height: 1.15, fontWeight: FontWeight.w800)),
+            ])),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              const Text('АЗИМУТ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
+              Text('${brg.round()}°', style: const TextStyle(color: C.text, fontSize: 21, fontWeight: FontWeight.w700)),
+            ]),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(Icons.my_location, size: 15, color: C.green),
+            const SizedBox(width: 6),
+            Expanded(child: Text('${fmtCoord(t.lat)}  ·  ${fmtCoord(t.lon)}',
+              style: const TextStyle(color: C.text2, fontSize: 12, fontFeatures: [FontFeature.tabularFigures()]))),
+            if (s.recording)
+              const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.fiber_manual_record, color: C.red, size: 10),
+                SizedBox(width: 5),
+                Text('ЗАПИСЬ', style: TextStyle(color: C.red, fontSize: 10, fontWeight: FontWeight.w700)),
+              ]),
+          ]),
+          if (hasProfile) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              const Icon(Icons.terrain, color: C.green, size: 16),
+              const SizedBox(width: 6),
+              const Text('ПРОФИЛЬ ВЫСОТЫ', style: TextStyle(color: C.text2, fontSize: 10, letterSpacing: 0.7)),
+              const Spacer(),
+              Text('${points.map((x) => x.ele!).reduce(math.min).round()}–${points.map((x) => x.ele!).reduce(math.max).round()} м',
+                style: const TextStyle(color: C.text2, fontSize: 11)),
+            ]),
+            const SizedBox(height: 4),
+            SizedBox(height: 58, width: double.infinity,
+              child: CustomPaint(painter: _ElevationPainter(points.map((x) => x.ele!).toList()))),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -946,6 +951,46 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       ),
     );
   }
+}
+
+class _ElevationPainter extends CustomPainter {
+  const _ElevationPainter(this.values);
+  final List<double> values;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2 || size.width <= 0 || size.height <= 0) return;
+    final low = values.reduce(math.min);
+    final high = values.reduce(math.max);
+    final span = math.max(1.0, high - low);
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final y = size.height - ((values[i] - low) / span) * (size.height - 8) - 4;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..shader = LinearGradient(
+      colors: [C.green.withAlpha(100), C.green.withAlpha(8)],
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+    ).createShader(Offset.zero & size));
+    canvas.drawPath(path, Paint()
+      ..color = C.green
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ElevationPainter old) => old.values != values;
 }
 
 class _ArrowPainter extends CustomPainter {
