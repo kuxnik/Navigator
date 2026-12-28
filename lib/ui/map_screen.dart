@@ -863,7 +863,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       decoration: BoxDecoration(
         color: C.panel,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: C.border),
+        border: Border.all(color: C.cardBorder),
       ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -888,7 +888,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       label: Text(label),
       style: OutlinedButton.styleFrom(
         foregroundColor: C.text,
-        side: BorderSide(color: C.border),
+        side: BorderSide(color: C.cardBorder),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
