@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../data/models.dart';
 
 import '../data/group_service.dart';
 import '../state/app_state.dart';
@@ -37,6 +40,76 @@ class _ChatScreenState extends State<ChatScreen> {
     _text.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _sharePoint() async {
+    final s = widget.state;
+    final choice = await showModalBottomSheet<Object>(
+      context: context,
+      backgroundColor: C.bg,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 4, 18, 10),
+              child: Text('Отправить точку', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+            ),
+            if (s.pos != null)
+              ListTile(
+                leading: const Icon(Icons.my_location, color: C.green),
+                title: const Text('Моё текущее местоположение'),
+                subtitle: Text('${s.pos!.latitude.toStringAsFixed(5)}, ${s.pos!.longitude.toStringAsFixed(5)}'),
+                onTap: () => Navigator.pop(c, 'current'),
+              ),
+            for (final p in s.points)
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined, color: C.accent),
+                title: Text(p.name),
+                subtitle: Text('${p.lat.toStringAsFixed(5)}, ${p.lon.toStringAsFixed(5)}'),
+                onTap: () => Navigator.pop(c, p),
+              ),
+            if (s.pos == null && s.points.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(18),
+                child: Text('Нет текущей геопозиции и сохранённых точек.', style: TextStyle(color: C.text2)),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    final Waypoint? point = choice is Waypoint ? choice : null;
+    final lat = point?.lat ?? s.pos?.latitude;
+    final lon = point?.lon ?? s.pos?.longitude;
+    if (lat == null || lon == null) return;
+    final name = point?.name ?? 'Моё местоположение';
+    final encoded = Uri.encodeComponent(name);
+    final message = '📍 $name\\n${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}\\n[[NAVPOINT|$lat|$lon|$encoded]]';
+    setState(() => _sending = true);
+    try {
+      await g.sendChat(message);
+      if (mounted) toast(context, 'Точка отправлена в чат');
+    } catch (e) {
+      if (mounted) toast(context, 'Не удалось отправить точку: $e');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  ({double lat, double lon, String name})? _pointData(String text) {
+    final match = RegExp(r'\\[\\[NAVPOINT\\|(-?\\d+(?:\\.\\d+)?)\\|(-?\\d+(?:\\.\\d+)?)\\|([^\\]]*)\\]\\]').firstMatch(text);
+    if (match == null) return null;
+    final lat = double.tryParse(match.group(1)!);
+    final lon = double.tryParse(match.group(2)!);
+    if (lat == null || lon == null || lat.abs() > 90 || lon.abs() > 180) return null;
+    return (lat: lat, lon: lon, name: Uri.decodeComponent(match.group(3)!));
+  }
+
+  void _openSharedPoint(({double lat, double lon, String name}) point) {
+    widget.state.requestFocus(LatLng(point.lat, point.lon));
+    Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   Future<void> _send() async {
@@ -142,10 +215,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Отправить точку',
+                    onPressed: _sending ? null : _sharePoint,
+                    icon: const Icon(Icons.add_location_alt_outlined, color: C.green),
+                  ),
+                  IconButton(
                     onPressed: _sending ? null : _send,
                     icon: _sending
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                        : const Icon(Icons.send, color: C.blue),
+                        : const Icon(Icons.send, color: C.green),
                   ),
                 ]),
               ),
@@ -176,7 +254,35 @@ class _ChatScreenState extends State<ChatScreen> {
             if (!mine)
               Text(isAdmin ? '${m.nick} · админ' : m.nick,
                   style: TextStyle(color: Color(m.color), fontWeight: FontWeight.w700, fontSize: 13)),
-            Text(m.text, style: const TextStyle(fontSize: 16)),
+            Builder(builder: (context) {
+              final point = _pointData(m.text);
+              final visibleText = m.text.replaceFirst(RegExp(r'\\n?\\[\\[NAVPOINT\\|[^\\]]+\\]\\]'), '').trim();
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(visibleText, style: const TextStyle(fontSize: 16)),
+                if (point != null) ...[
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _openSharedPoint(point),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: C.green.withAlpha(22),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: C.green.withAlpha(110)),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.map_outlined, color: C.green, size: 19),
+                        const SizedBox(width: 7),
+                        const Text('Показать на карте', style: TextStyle(color: C.green, fontWeight: FontWeight.w700)),
+                        const SizedBox(width: 5),
+                        const Icon(Icons.arrow_forward, color: C.green, size: 16),
+                      ]),
+                    ),
+                  ),
+                ],
+              ]);
+            }),
             const SizedBox(height: 2),
             Text(_time(m.time), style: const TextStyle(fontSize: 11, color: C.text2)),
           ]),
