@@ -12,7 +12,7 @@ import '../state/app_state.dart';
 const String kUserAgent = 'ru.kuxnik.navigator';
 const String kHttpUserAgent = 'ru.kuxnik.navigator (+https://github.com/kuxnik/Navigator)';
 
-/// Подложка: пользовательская офлайн-карта, спутник или тёмная базовая карта.
+/// Подложка: пользовательская офлайн-карта, спутник или публичная базовая карта.
 Widget baseTileLayer(AppState s) {
   if (s.settings.mapId == kSatMapId) {
     return TileLayer(
@@ -27,34 +27,25 @@ Widget baseTileLayer(AppState s) {
   final m = s.currentMap;
   final src = s.mbSource;
   if (m != null && src != null) {
-    // Офлайн-растры приводим к тёмной зелёной палитре референса.
-    // Яркость снижается, цветовой баланс слегка смещается в зелёный,
-    // но дороги, подписи и контуры остаются различимыми.
-    return ColorFiltered(
-      colorFilter: const ColorFilter.matrix(<double>[
-        0.38, 0.00, 0.00, 0, 0,
-        0.00, 0.48, 0.00, 0, 4,
-        0.00, 0.00, 0.40, 0, 0,
-        0.00, 0.00, 0.00, 1, 0,
-      ]),
-      child: TileLayer(
-        key: ValueKey('mb_${m.id}'),
-        urlTemplate: 'mbtiles://{z}/{x}/{y}',
-        tileProvider: MbTilesTileProvider(src),
-        minNativeZoom: m.minZoom,
-        maxNativeZoom: m.maxZoom,
-        maxZoom: 20,
-        userAgentPackageName: kUserAgent,
-      ),
+    // Пользовательская MBTiles-подложка отображается без цветового фильтра:
+    // исходные цвета и подписи должны оставаться читаемыми.
+    return TileLayer(
+      key: ValueKey('mb_${m.id}'),
+      urlTemplate: 'mbtiles://{z}/{x}/{y}',
+      tileProvider: MbTilesTileProvider(src),
+      minNativeZoom: m.minZoom,
+      maxNativeZoom: m.maxZoom,
+      maxZoom: 20,
+      userAgentPackageName: kUserAgent,
     );
   }
+  // Публичные тайлы OpenStreetMap не требуют ключа Carto API.
+  // Не используем Carto basemaps: их ответ без ключа может содержать
+  // служебную заглушку «API KEY REQUIRED» вместо карты.
   return TileLayer(
-    key: const ValueKey('dark_topo_base'),
-    // Тёмная подложка CARTO сохраняет подписи и дороги, не требуя API-ключа.
-    // Для настоящих топографических горизонталей позже потребуется отдельный
-    // контурный тайловый источник или офлайн-набор высотных данных.
-    urlTemplate: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    tileProvider: CachedTileProvider('carto_dark', kHttpUserAgent),
+    key: const ValueKey('osm_standard_base'),
+    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    tileProvider: CachedTileProvider('osm_base', kHttpUserAgent),
     maxNativeZoom: 19,
     maxZoom: 20,
     userAgentPackageName: kUserAgent,
