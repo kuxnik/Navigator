@@ -124,6 +124,26 @@ class AppState extends ChangeNotifier {
     tracks = await storage.loadTracks();
     maps = await storage.loadMaps();
     settings = await storage.loadSettings();
+
+    // One-time recovery from legacy imported MBTiles that may contain
+    // Carto's "API KEY REQUIRED" placeholder tiles. The user approved
+    // discarding imported offline maps; keep tracks, points and settings.
+    final migrationMarker = File('${storage.root.path}/.mbtiles_carto_cleanup_v1');
+    if (!await migrationMarker.exists()) {
+      for (final map in maps) {
+        try {
+          final file = File(storage.mapPath(map));
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+      }
+      maps.clear();
+      if (settings.mapId != null && settings.mapId != kSatMapId) {
+        settings.mapId = null;
+      }
+      await storage.saveMaps(maps);
+      await storage.saveSettings(settings);
+      await migrationMarker.writeAsString('done');
+    }
     await overpass.load(File('${storage.root.path}/osm_tracks.json'));
     await group.load(File('${storage.root.path}/group.json'));
     await _recoverRecording();
